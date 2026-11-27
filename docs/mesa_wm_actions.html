@@ -1,0 +1,466 @@
+<title>WASD と目線の学習</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&family=Noto+Sans+JP:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column with wider figures; same family as the 「MESA 世界モデルのしくみ」 page.
+   Color roles: key/action = amber, image/feature = green, model = blue */
+:root {
+  --bg: #f3f6f8;
+  --surface: #ffffff;
+  --fg: #18222c;
+  --muted: #586572;
+  --line: #d6dee5;
+  --eye: #3f7a64;
+  --eye-soft: #e1efe9;
+  --head: #2b5ea7;
+  --head-soft: #e2ebf8;
+  --key: #b4641c;
+  --key-soft: #f8eadc;
+  --keycap: #fbfcfd;
+  --keyedge: #b9c4ce;
+  --warn: #a8402f;
+  --sky: #cfe0ee;
+  --bldg: #6f8193;
+  --bldg2: #8d9cab;
+  --win: #f2d48a;
+  --road: #9aa6b2;
+  --f-display: "Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+  --f-body: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11171d; --surface: #182029; --fg: #e2e9ef; --muted: #9babb8; --line: #2b3742;
+    --eye: #7cc0a4; --eye-soft: #1b2d27; --head: #79a6ea; --head-soft: #1a2638;
+    --key: #e7a062; --key-soft: #33251a; --keycap: #222c36; --keyedge: #44525f; --warn: #ec8b78;
+    --sky: #23364a; --bldg: #5c6f82; --bldg2: #7b8da0; --win: #d8b65e; --road: #4b5865;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11171d; --surface: #182029; --fg: #e2e9ef; --muted: #9babb8; --line: #2b3742;
+  --eye: #7cc0a4; --eye-soft: #1b2d27; --head: #79a6ea; --head-soft: #1a2638;
+  --key: #e7a062; --key-soft: #33251a; --keycap: #222c36; --keyedge: #44525f; --warn: #ec8b78;
+  --sky: #23364a; --bldg: #5c6f82; --bldg2: #7b8da0; --win: #d8b65e; --road: #4b5865;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--f-body); font-size: 16px; line-height: 1.85;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 4rem;
+}
+.wrap { max-width: 66rem; margin: 0 auto; display: flex; flex-direction: column; gap: 3.5rem; }
+.prose { max-width: 44em; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; line-height: 1.35; margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 3.1rem); font-weight: 900; }
+h2 { font-size: 1.6rem; font-weight: 700; }
+h3 { font-size: 1.12rem; font-weight: 700; }
+p { margin: 0; }
+section { display: flex; flex-direction: column; gap: 1.1rem; }
+.eyebrow { font-family: var(--f-mono); font-size: .78rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.lede { font-size: 1.12rem; max-width: 40em; }
+code, .mono { font-family: var(--f-mono); font-size: .88em; }
+code { background: color-mix(in srgb, var(--line) 55%, transparent); padding: .08em .35em; border-radius: 4px; }
+strong { font-weight: 700; }
+
+header.hero { padding-block: 3.5rem 0; display: flex; flex-direction: column; gap: 1rem; }
+.answer { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 1.1rem 1.3rem; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .7rem; font-size: 1.05rem; }
+.answer .lbl { font-size: .78rem; letter-spacing: .08em; color: var(--muted); width: 100%; }
+.chip { display: inline-flex; align-items: center; gap: .4rem; padding: .25rem .7rem; border-radius: 8px; font-weight: 700; font-size: .95rem; }
+.chip.img { background: var(--eye-soft); color: var(--eye); }
+.chip.act { background: var(--key-soft); color: var(--key); }
+.plus { color: var(--muted); font-family: var(--f-mono); }
+
+.toc { display: flex; flex-wrap: wrap; gap: .5rem; }
+.toc a { font-size: .86rem; text-decoration: none; color: var(--fg); border: 1px solid var(--line); background: var(--surface); padding: .25rem .75rem; border-radius: 999px; }
+.toc a:hover, .toc a:focus-visible { border-color: var(--head); color: var(--head); outline: none; }
+
+.kbd { display: inline-grid; place-items: center; min-width: 1.9em; height: 1.9em; padding: 0 .35em; font-family: var(--f-mono); font-weight: 600; font-size: .92em; color: var(--fg); background: var(--keycap); border: 1px solid var(--keyedge); border-bottom-width: 3px; border-radius: 6px; line-height: 1; }
+
+.keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+.kcard { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; display: flex; flex-direction: column; gap: .6rem; min-width: 0; }
+.kcard .top { display: flex; align-items: center; gap: .7rem; }
+.kcard .kbd { font-size: 1.3rem; }
+.kcard .num { font-family: var(--f-mono); font-size: .82rem; color: var(--key); font-weight: 600; }
+.kcard .name { font-family: var(--f-display); font-weight: 700; font-size: 1.1rem; }
+.kcard svg { width: 100%; height: auto; display: block; }
+.kcard p { font-size: .9rem; }
+
+.figure { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 1.25rem; display: flex; flex-direction: column; gap: .8rem; }
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.figure svg { display: block; }
+.figcap { font-size: .86rem; color: var(--muted); max-width: 52em; }
+
+svg text { font-family: var(--f-body); fill: var(--fg); }
+svg .t-name { font-family: var(--f-display); font-weight: 700; font-size: 14px; }
+svg .t-sub { font-size: 12px; fill: var(--muted); }
+svg .t-mono { font-family: var(--f-mono); font-size: 11.5px; fill: var(--muted); }
+svg .t-key { font-family: var(--f-mono); font-weight: 600; font-size: 13px; fill: var(--key); }
+svg .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; }
+svg .ah { fill: var(--muted); }
+
+ol.steps { list-style: none; margin: 0; padding: 0; counter-reset: s; max-width: 48em; }
+ol.steps li { counter-increment: s; display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); gap: .9rem; padding-block: .9rem; border-top: 1px solid var(--line); }
+ol.steps li:last-child { border-bottom: 1px solid var(--line); }
+ol.steps li::before { content: counter(s); font-family: var(--f-mono); font-weight: 600; width: 2.1rem; height: 2.1rem; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 1.5px solid var(--c, var(--muted)); color: var(--c, var(--muted)); }
+ol.steps li > div { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 36rem; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: .7rem .9rem; border-bottom: 1px solid var(--line); }
+tr:last-child td { border-bottom: none; }
+th { font-size: .8rem; letter-spacing: .06em; color: var(--muted); font-weight: 700; background: color-mix(in srgb, var(--bg) 60%, var(--surface)); }
+td.n { font-family: var(--f-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem 1.2rem; display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
+.card h3 { color: var(--c, var(--fg)); }
+.card p { font-size: .94rem; }
+
+.note { border-left: 3px solid var(--line); padding: .2rem 0 .2rem 1rem; color: var(--muted); font-size: .93rem; max-width: 46em; }
+.note.warn { border-left-color: var(--key); color: var(--fg); }
+
+@media (max-width: 860px) { .keys { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .two { grid-template-columns: minmax(0, 1fr); } h2 { font-size: 1.4rem; } }
+@media (max-width: 420px) { .keys { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+
+<!-- shared drawing parts -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="sky" viewBox="0 0 100 80">
+      <rect x="0" y="0" width="100" height="80" style="fill:var(--sky)"/>
+      <rect x="2" y="30" width="22" height="50" style="fill:var(--bldg2)"/>
+      <rect x="22" y="14" width="26" height="66" style="fill:var(--bldg)"/>
+      <rect x="50" y="36" width="18" height="44" style="fill:var(--bldg2)"/>
+      <rect x="68" y="22" width="30" height="58" style="fill:var(--bldg)"/>
+      <g style="fill:var(--win)">
+        <rect x="27" y="20" width="5" height="6"/><rect x="38" y="20" width="5" height="6"/>
+        <rect x="27" y="32" width="5" height="6"/><rect x="38" y="32" width="5" height="6"/>
+        <rect x="73" y="28" width="6" height="6"/><rect x="86" y="28" width="6" height="6"/>
+        <rect x="73" y="40" width="6" height="6"/><rect x="86" y="40" width="6" height="6"/>
+      </g>
+    </symbol>
+    <marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker>
+    <marker id="mk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--key)"/></marker>
+  </defs>
+</svg>
+
+<div class="wrap">
+
+<header class="hero">
+  <div class="eyebrow">MESA World Model · 行動と目線</div>
+  <h1>WASD と目線の学習</h1>
+  <p class="lede">W A S D のボタンと、一人称の画像は、どう結びつけて学習しているのか。答えは、学習データを<strong>「景色・押したキー・次の景色」の 3 つ組</strong>で記録していることです。キーの意味 (前に進む、左に回る) は、モデルに一度も教えていません。</p>
+  <div class="answer" aria-label="学習の 1 例">
+    <span class="lbl">学習の 1 例</span>
+    <span class="chip img">いまの景色 (特徴)</span><span class="plus">+</span>
+    <span class="chip act"><span class="kbd">A</span> 番号 1</span><span class="plus">→</span>
+    <span class="chip img">次の景色 (特徴) を当てる</span>
+  </div>
+  <nav class="toc" aria-label="目次">
+    <a href="#keys">キーと番号</a>
+    <a href="#record">データの記録</a>
+    <a href="#walker">誰が歩くか</a>
+    <a href="#inside">モデルの中</a>
+    <a href="#learn">何を覚えるか</a>
+    <a href="#check">逆向きの確かめ</a>
+    <a href="#app">アプリで押すと</a>
+  </nav>
+</header>
+
+<!-- ───────── keys ───────── -->
+<section id="keys">
+  <h2>キーは番号になり、番号が本物の動きを決める</h2>
+  <p class="prose">モデルに渡すのは、キーの文字でも「前に進め」という文章でもなく、<strong>0〜3 の番号</strong>だけです。学習データを作るときは、同じ番号で描画器の中の自分を動かし、動いたあとの景色を描きます。番号と動きの対応は、この描画器の決まりごとで決まっています。</p>
+  <div class="keys">
+    <div class="kcard">
+      <div class="top"><span class="kbd">W</span><div><div class="num">番号 0</div><div class="name">前進</div></div></div>
+      <svg viewBox="0 0 160 110" role="img" aria-label="前に 0.2 マス進む">
+        <rect x="0" y="0" width="160" height="110" rx="8" style="fill:var(--bg)"/>
+        <circle cx="80" cy="80" r="7" style="fill:var(--key)"/>
+        <path d="M80 72 V 30" style="stroke:var(--key);stroke-width:2.5;fill:none" marker-end="url(#mk)"/>
+        <circle cx="80" cy="26" r="7" style="fill:none;stroke:var(--key);stroke-width:2;stroke-dasharray:3 3"/>
+        <text x="92" y="52" class="t-mono">0.2 マス</text>
+      </svg>
+      <p>向きはそのまま、前に 0.2 マス進む。</p>
+    </div>
+    <div class="kcard">
+      <div class="top"><span class="kbd">A</span><div><div class="num">番号 1</div><div class="name">左</div></div></div>
+      <svg viewBox="0 0 160 110" role="img" aria-label="左に 12 度回って 0.2 マス進む">
+        <rect x="0" y="0" width="160" height="110" rx="8" style="fill:var(--bg)"/>
+        <path d="M80 80 V 40" style="stroke:var(--line);stroke-width:2;stroke-dasharray:4 3;fill:none"/>
+        <circle cx="80" cy="80" r="7" style="fill:var(--key)"/>
+        <path d="M78 72 L 70 34" style="stroke:var(--key);stroke-width:2.5;fill:none" marker-end="url(#mk)"/>
+        <circle cx="69" cy="29" r="7" style="fill:none;stroke:var(--key);stroke-width:2;stroke-dasharray:3 3"/>
+        <path d="M80 56 A 24 24 0 0 0 75 57" style="stroke:var(--muted);stroke-width:1.4;fill:none"/>
+        <text x="20" y="60" class="t-mono">12°</text>
+      </svg>
+      <p>左に 12 度回り、その向きに 0.2 マス進む。</p>
+    </div>
+    <div class="kcard">
+      <div class="top"><span class="kbd">D</span><div><div class="num">番号 2</div><div class="name">右</div></div></div>
+      <svg viewBox="0 0 160 110" role="img" aria-label="右に 12 度回って 0.2 マス進む">
+        <rect x="0" y="0" width="160" height="110" rx="8" style="fill:var(--bg)"/>
+        <path d="M80 80 V 40" style="stroke:var(--line);stroke-width:2;stroke-dasharray:4 3;fill:none"/>
+        <circle cx="80" cy="80" r="7" style="fill:var(--key)"/>
+        <path d="M82 72 L 90 34" style="stroke:var(--key);stroke-width:2.5;fill:none" marker-end="url(#mk)"/>
+        <circle cx="91" cy="29" r="7" style="fill:none;stroke:var(--key);stroke-width:2;stroke-dasharray:3 3"/>
+        <text x="112" y="60" class="t-mono">12°</text>
+      </svg>
+      <p>右に 12 度回り、その向きに 0.2 マス進む。</p>
+    </div>
+    <div class="kcard">
+      <div class="top"><span class="kbd">S</span><div><div class="num">番号 3</div><div class="name">後退</div></div></div>
+      <svg viewBox="0 0 160 110" role="img" aria-label="前を向いたまま 0.2 マス下がる">
+        <rect x="0" y="0" width="160" height="110" rx="8" style="fill:var(--bg)"/>
+        <circle cx="80" cy="40" r="7" style="fill:var(--key)"/>
+        <path d="M80 30 V 18" style="stroke:var(--key);stroke-width:2;fill:none" marker-end="url(#mk)"/>
+        <path d="M80 48 V 82" style="stroke:var(--key);stroke-width:2.5;fill:none;stroke-dasharray:5 3" marker-end="url(#mk)"/>
+        <circle cx="80" cy="88" r="7" style="fill:none;stroke:var(--key);stroke-width:2;stroke-dasharray:3 3"/>
+        <text x="92" y="70" class="t-mono">0.2 マス</text>
+      </svg>
+      <p>前を向いたまま、0.2 マス下がる。</p>
+    </div>
+  </div>
+  <p class="note">地図は 30×30 マス、視野は 68 度、目の高さは 0.22 マスです。左右は回るだけでなく少し進みます。その場で 1 周するには、同じ向きに 30 回 (12 度 × 30 = 360 度) 押します。建物や地図の外へは進めず、そのときは向きだけ変わります。</p>
+</section>
+
+<!-- ───────── record ───────── -->
+<section id="record">
+  <h2>データは「景色・番号・景色」の並びで記録する</h2>
+  <p class="prose">Colab のノートブックは、街の中で自分を 100 歩歩かせながら、1 歩ごとに次のことを繰り返します。</p>
+  <ol class="steps">
+    <li style="--c:var(--eye)"><div><h3>いまの位置と向きから、目線の画像を描く</h3><p>描画器 (レイキャスター) が、壁の写真・地面・空・木・ほかの住民を描きます。</p></div></li>
+    <li style="--c:var(--eye)"><div><h3>画像を DINOv2 で特徴にして、t 番目として記録する</h3><p>16×16 マス × 384 個の数です。同じ番号の行に、学習用の縮小画像 (256×256) と、本当の位置と向きも残します。</p></div></li>
+    <li style="--c:var(--key)"><div><h3>行動の番号を 1 つ選び、t 番目の行動として記録する</h3><p>選ぶのは人ではなく、自動の歩き手です (次の節)。</p></div></li>
+    <li style="--c:var(--key)"><div><h3>その番号で描画器の中の自分を動かす</h3><p>上の決まりごとで、新しい位置と向きになります。ほかの住民も 1 歩動きます。</p></div></li>
+    <li><div><h3>1 に戻る</h3><p>次に描く画像が t+1 番目になります。こうして、t 番目の行動は必ず「t 番目の景色と t+1 番目の景色のあいだ」で取った行動になります。</p></div></li>
+  </ol>
+
+  <div class="figure">
+    <h3>記録されたデータの並び (1 回の歩き)</h3>
+    <div class="scroll">
+      <svg viewBox="0 0 980 220" style="width:100%;min-width:780px;height:auto" role="img" aria-label="景色と行動の番号が交互に並ぶフィルムと、そこから切り出した学習の 1 例">
+        <g id="film"></g>
+        <!-- training window bracket -->
+        <path d="M144 134 V 146 H 512 V 134" style="stroke:var(--head);stroke-width:1.6;fill:none"/>
+        <text x="328" y="168" text-anchor="middle" class="t-name" style="fill:var(--head)">入力: 景色 3 枚 + そのあとの行動 3 つ</text>
+        <path d="M516 134 V 146 H 600 V 134" style="stroke:var(--eye);stroke-width:1.6;fill:none"/>
+        <text x="558" y="168" text-anchor="middle" class="t-name" style="fill:var(--eye)">答え</text>
+        <text x="490" y="206" text-anchor="middle" class="t-sub">学習のたびに、5 万フレームの中から場所をずらして窓を切り出す。1 つの窓で「次の 1 枚」を各位置で当てる</text>
+      </svg>
+    </div>
+    <p class="figcap">景色の下の数字は記録の番号 (t)、景色のあいだのキーはその間に取った行動です。sharp では 128 の街 × 4 回 × 100 歩で、景色 51,712 枚と行動 51,200 個を記録します。</p>
+  </div>
+</section>
+
+<!-- ───────── walker ───────── -->
+<section id="walker">
+  <h2>キーを押すのは自動の歩き手</h2>
+  <p class="prose">データを作るとき、人はキーを押しません。ノートブックの中の歩き手 (<code>Explorer</code>) が、くじ引きで番号を選びます。同じ行動をしばらく続けるのは、人が歩くときの押し方に近づけるためです。</p>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>決まりごと</th><th>中身</th></tr></thead>
+      <tbody>
+        <tr><td>番号を選ぶ確率</td><td><span class="kbd">W</span> 45% · <span class="kbd">A</span> 20% · <span class="kbd">D</span> 20% · <span class="kbd">S</span> 15%</td></tr>
+        <tr><td>選び直す頻度</td><td>1 歩ごとに 25% の確率で選び直す。それ以外は同じ番号を続ける</td></tr>
+        <tr><td>決まった動き (歩く時間の 30%)</td><td>その場で右に 1 周 (<span class="kbd">D</span>×30) / 左に 1 周 (<span class="kbd">A</span>×30) / 右に半回転 → 少し進む → 左に半回転 / 前に 8 歩 → 後ろに 8 歩 / 壁にぶつかるまで前に 20 歩</td></tr>
+        <tr><td>始める場所</td><td>建物でないマスのどこか。向きもばらばら</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">決まった動きを混ぜるのは、くじ引きだけではめったに起きない「1 周したら元の景色に戻る」「行って戻ったら同じ景色」「壁の前で前進しても景色が変わらない」を、何度も見せるためです。</p>
+</section>
+
+<!-- ───────── inside ───────── -->
+<section id="inside">
+  <h2>番号は、学習するベクトルになって画像に足される</h2>
+  <p class="prose">世界モデルの入口には、4 つの番号それぞれに 384 個の数でできたベクトルが 1 本ずつあります (<code>nn.Embedding(4, 384)</code>)。最初はでたらめな数で、学習で少しずつ変わります。番号 t の行動のベクトルを、景色 t の 256 個のマス (トークン) <strong>全部に足して</strong>から、Transformer に渡します。</p>
+  <div class="figure">
+    <div class="scroll">
+      <svg viewBox="0 0 980 300" style="width:100%;min-width:760px;height:auto" role="img" aria-label="行動のベクトルを景色のトークンすべてに足して Transformer に渡す図">
+        <!-- action table -->
+        <text x="20" y="28" class="t-name" style="fill:var(--key)">行動のベクトル表 (4 本 × 384)</text>
+        <g id="embtable" transform="translate(20 42)"></g>
+        <path d="M206 112 C 250 112, 250 150, 300 150" class="arrow" marker-end="url(#m)" style="stroke:var(--key)"/>
+        <text x="216" y="96" class="t-key">番号 1 を引く</text>
+
+        <!-- feature grid -->
+        <text x="320" y="28" class="t-name" style="fill:var(--eye)">景色 t の特徴 (16×16 マス)</text>
+        <g id="featgrid" transform="translate(320 42)"></g>
+        <text x="410" y="270" text-anchor="middle" class="t-mono">マスごとに 384 個の数</text>
+
+        <text x="520" y="152" text-anchor="middle" style="font-size:28px;fill:var(--muted)">=</text>
+        <text x="320" y="152" text-anchor="end" style="font-size:24px;fill:var(--key)">+</text>
+
+        <!-- result -->
+        <text x="560" y="28" class="t-name">全部のマスに同じ行動が足された景色</text>
+        <g id="sumgrid" transform="translate(560 42)"></g>
+
+        <path d="M750 132 H 800" class="arrow" marker-end="url(#m)"/>
+        <rect x="806" y="84" width="160" height="96" rx="10" style="fill:var(--head-soft);stroke:var(--head);stroke-width:1.6"/>
+        <text x="886" y="118" text-anchor="middle" class="t-name" style="fill:var(--head)">Transformer</text>
+        <text x="886" y="140" text-anchor="middle" class="t-sub">景色 t+1 を描く</text>
+        <text x="886" y="158" text-anchor="middle" class="t-sub">条件になる</text>
+      </svg>
+    </div>
+    <p class="figcap">256 個のマス全部に同じ行動が足されるので、画面のどこを見ても「このあと何をするか」が分かります。ほかの住民のトークンと、長い記憶のトークン (そのあいだに取った行動の合計) にも、同じように行動が足されます。</p>
+  </div>
+
+  <div class="two">
+    <div class="card" style="--c:var(--head)">
+      <h3>未来を見ないための目隠し</h3>
+      <p>景色を何枚か並べて入れるとき、景色 t のマスは景色 0〜t のマスしか見られないようにしています (フレーム単位の因果マスク)。そのため、景色 t の位置の出力は「景色 t までと、行動 t まで」だけから景色 t+1 を当てることになります。</p>
+    </div>
+    <div class="card" style="--c:var(--head)">
+      <h3>「何も変わらない」から始める</h3>
+      <p>世界モデルが出すのは「景色 t からの変化」です。出口の重みを 0 で始めるので、学習の最初は、どの番号でも「景色は変わらない」と答えます。そこから、番号ごとの変化の付け方を覚えていきます。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ───────── learn ───────── -->
+<section id="learn">
+  <h2>何を手がかりに、番号の意味を覚えるのか</h2>
+  <p class="prose">モデルが見るのは、番号と、その前後の景色の変わり方だけです。正解の景色 t+1 に近い特徴を描けるよう、5 万組の例で何万回も直されるうちに、番号ごとのベクトルが「その動きらしい変化」を引き起こすものに育ちます。</p>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>キー</th><th>データの中で、そのあとに起きていること</th><th>モデルが覚えるはずの変化</th></tr></thead>
+      <tbody>
+        <tr><td><span class="kbd">W</span></td><td>前のものが近づき、画面の中心から外へ広がる</td><td>正面の建物を大きくする</td></tr>
+        <tr><td><span class="kbd">A</span></td><td>画面のものが右へ流れ、左から新しい景色が入る</td><td>景色を右へずらし、左端を描き足す</td></tr>
+        <tr><td><span class="kbd">D</span></td><td>画面のものが左へ流れ、右から新しい景色が入る</td><td>景色を左へずらし、右端を描き足す</td></tr>
+        <tr><td><span class="kbd">S</span></td><td>前のものが遠ざかり、外から中心へ縮む</td><td>正面の建物を小さくする</td></tr>
+        <tr><td>壁の前の <span class="kbd">W</span></td><td>位置が変わらず、景色もほとんど変わらない</td><td>近くに壁が見えるときは、前進でも変えない</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="two">
+    <div class="card" style="--c:var(--key)">
+      <h3>番号を区別できる理由</h3>
+      <p>同じような景色から、ある例では <span class="kbd">A</span>、別の例では <span class="kbd">D</span> が押され、次の景色が逆向きにずれています。番号を見ないと当てられないので、モデルは番号のベクトルに頼るようになります。</p>
+    </div>
+    <div class="card" style="--c:var(--key)">
+      <h3>拡散版で変わること</h3>
+      <p>次の景色は 1 回で当てるのではなく、ノイズから 8 回で描きます。行動のベクトルは、その描き方の「条件」として効きます。番号と景色を結びつける仕組みは、1 回で当てる版と同じです。</p>
+    </div>
+  </div>
+  <p class="note">1 歩先だけでなく、自分の想像を次の入力にして 4 歩先まで当てる練習もします。押したキーの並びどおりに何歩も想像を続けられるようにするためです。</p>
+</section>
+
+<!-- ───────── check ───────── -->
+<section id="check">
+  <h2>逆向きの確かめ: 2 枚の景色から番号を当てる</h2>
+  <p class="prose">ノートブックでは、逆向きのモデル (逆動力学) も学習します。景色 t と景色 t+1 の特徴を見て、そのあいだに押されたキーの番号を当てます。本物のデータで 3000 回学習します。</p>
+  <div class="two">
+    <div class="card" style="--c:var(--eye)">
+      <h3>世界モデル (順向き)</h3>
+      <p>景色 t + 番号 → 景色 t+1</p>
+    </div>
+    <div class="card" style="--c:var(--key)">
+      <h3>逆動力学 (逆向き)</h3>
+      <p>景色 t + 景色 t+1 → 番号</p>
+    </div>
+  </div>
+  <p class="note">世界モデルが <span class="kbd">A</span> で想像した 2 枚を逆動力学に見せて、「1」と答えれば、想像がキーどおりに動いている証拠になります。評価と、目的地への道を探す計画に使います。</p>
+</section>
+
+<!-- ───────── app ───────── -->
+<section id="app">
+  <h2>アプリで W を押したとき</h2>
+  <ol class="steps">
+    <li style="--c:var(--key)"><div><h3>キーを番号の並びにする</h3><p><span class="kbd">W</span> (または <span class="kbd">↑</span>) を 1 回押すと、「1 回の歩数」(既定 12) の数だけ同じ番号を並べます: <code>[0, 0, 0, …]</code>。並びの番号は学習のときと同じ <code>config.json</code> の順 (前進・左・右・後退) です。</p></div></li>
+    <li style="--c:var(--head)"><div><h3>直前の行動と合わせて世界モデルに渡す</h3><p>本当に見た直近の景色の特徴と、そこまでに取った行動、新しい 12 個の番号を渡します。世界モデルは 1 歩ずつ想像し、想像した景色を次の入力にします。</p></div></li>
+    <li style="--c:var(--eye)"><div><h3>答え合わせ用に、本物も同じ番号で動かす</h3><p>描画器でも同じ番号で自分を動かし、本物の景色を描きます。右上の小窓 (REAL) に出るのはこちらです。「毎回、本当に見えている景色から想像し直す」を入れていると、次の歩きはこの本物の景色から始めます。</p></div></li>
+  </ol>
+  <p class="note warn">世界モデルが知っているのは 4 つの番号だけです。新しいキー (たとえばジャンプ) を足すには、その番号で歩いたデータを作り直して、学習し直す必要があります。番号の順番を入れ替えた場合も同じです。</p>
+</section>
+
+</div>
+
+<script>
+(function () {
+  var NS = "http://www.w3.org/2000/svg";
+  function el(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function rng(seed) { var s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+
+  // film strip: frames with action keycaps between them; the view shifts with each action
+  var film = document.getElementById("film");
+  if (film) {
+    var acts = ["W", "W", "A", "A", "W", "D", "S"];
+    var num = { W: 0, A: 1, D: 2, S: 3 };
+    var x = 20, w = 84, h = 66, gap = 40, y = 40, shift = 0, zoom = 1;
+    el("text", { x: 20, y: 24, "class": "t-sub" }, film).textContent = "記録の番号 t →";
+    for (var i = 0; i <= acts.length; i++) {
+      var clipId = "fc" + i;
+      var cp = el("clipPath", { id: clipId }, film);
+      el("rect", { x: x, y: y, width: w, height: h, rx: 5 }, cp);
+      var g = el("g", { "clip-path": "url(#" + clipId + ")" }, film);
+      var vw = w * zoom, vh = h * zoom;
+      el("use", { href: "#sky", x: x + (w - vw) / 2 + shift, y: y + (h - vh), width: vw, height: vh, preserveAspectRatio: "none" }, g);
+      el("use", { href: "#sky", x: x + (w - vw) / 2 + shift - vw, y: y + (h - vh), width: vw, height: vh, preserveAspectRatio: "none" }, g);
+      el("use", { href: "#sky", x: x + (w - vw) / 2 + shift + vw, y: y + (h - vh), width: vw, height: vh, preserveAspectRatio: "none" }, g);
+      var hl = (i >= 1 && i <= 3) ? "var(--head)" : (i === 4 ? "var(--eye)" : "var(--line)");
+      el("rect", { x: x, y: y, width: w, height: h, rx: 5, style: "fill:none;stroke:" + hl + ";stroke-width:" + (hl === "var(--line)" ? 1 : 2) }, film);
+      var t = el("text", { x: x + w / 2, y: y + h + 18, "text-anchor": "middle", "class": "t-mono" }, film);
+      t.textContent = "t=" + (i + 10);
+      if (i < acts.length) {
+        var a = acts[i], kx = x + w + gap / 2;
+        el("rect", { x: kx - 14, y: y + h / 2 - 22, width: 28, height: 28, rx: 5, style: "fill:var(--keycap);stroke:var(--keyedge);stroke-width:1" }, film);
+        el("rect", { x: kx - 14, y: y + h / 2 + 3, width: 28, height: 3, rx: 1.5, style: "fill:var(--keyedge)" }, film);
+        var kt = el("text", { x: kx, y: y + h / 2 - 3, "text-anchor": "middle", "class": "t-key", style: "fill:var(--fg)" }, film);
+        kt.textContent = a;
+        var nt = el("text", { x: kx, y: y + h / 2 + 22, "text-anchor": "middle", "class": "t-key" }, film);
+        nt.textContent = num[a];
+        // how the next view changes
+        if (a === "W") zoom *= 1.12;
+        if (a === "S") zoom /= 1.12;
+        if (a === "A") shift += 14;
+        if (a === "D") shift -= 14;
+      }
+      x += w + gap;
+    }
+  }
+
+  // embedding table: 4 rows of colored cells
+  var emb = document.getElementById("embtable");
+  if (emb) {
+    var r = rng(5), keys = ["W 0", "A 1", "D 2", "S 3"];
+    for (var row = 0; row < 4; row++) {
+      var yy = row * 34;
+      var lab = el("text", { x: 0, y: yy + 19, "class": "t-key" }, emb); lab.textContent = keys[row];
+      for (var c = 0; c < 12; c++) {
+        el("rect", { x: 40 + c * 11, y: yy + 4, width: 10, height: 22, style: "fill:var(--key);opacity:" + (0.15 + 0.8 * r()).toFixed(2) }, emb);
+      }
+      if (row === 1) el("rect", { x: 36, y: yy, width: 140, height: 30, rx: 4, style: "fill:none;stroke:var(--key);stroke-width:2" }, emb);
+    }
+    var dots = el("text", { x: 182, y: 19, "class": "t-mono" }, emb); dots.textContent = "…";
+  }
+
+  function grid(id, seed, withAct) {
+    var g = document.getElementById(id); if (!g) return;
+    var r = rng(seed), n = 8, s = 22;
+    for (var yy = 0; yy < n; yy++) for (var xx = 0; xx < n; xx++) {
+      var v = 0.15 + 0.75 * r();
+      el("rect", { x: xx * s, y: yy * s, width: s - 2, height: s - 2, rx: 2, style: "fill:var(--eye);opacity:" + v.toFixed(2) }, g);
+      if (withAct) el("rect", { x: xx * s + s - 8, y: yy * s + 2, width: 4, height: s - 6, rx: 1, style: "fill:var(--key)" }, g);
+    }
+    el("rect", { x: -2, y: -2, width: n * s + 2, height: n * s + 2, rx: 4, style: "fill:none;stroke:var(--line)" }, g);
+  }
+  grid("featgrid", 9, false);
+  grid("sumgrid", 9, true);
+})();
+</script>

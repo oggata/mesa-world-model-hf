@@ -1,0 +1,551 @@
+<title>MESA 世界モデルのしくみ</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&family=Noto+Sans+JP:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column (~44em) with diagrams allowed to run wider; color encodes the three parts: eye (green), head (blue), brush (amber) */
+:root {
+  --bg: #f3f6f8;
+  --surface: #ffffff;
+  --fg: #18222c;
+  --muted: #586572;
+  --line: #d6dee5;
+  --eye: #3f7a64;
+  --eye-soft: #e1efe9;
+  --head: #2b5ea7;
+  --head-soft: #e2ebf8;
+  --brush: #b4641c;
+  --brush-soft: #f8eadc;
+  --warn: #a8402f;
+  --sky: #cfe0ee;
+  --bldg: #6f8193;
+  --bldg2: #8d9cab;
+  --win: #f2d48a;
+  --f-display: "Zen Kaku Gothic New", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+  --f-body: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11171d; --surface: #182029; --fg: #e2e9ef; --muted: #9babb8; --line: #2b3742;
+    --eye: #7cc0a4; --eye-soft: #1b2d27; --head: #79a6ea; --head-soft: #1a2638;
+    --brush: #e7a062; --brush-soft: #33251a; --warn: #ec8b78;
+    --sky: #23364a; --bldg: #5c6f82; --bldg2: #7b8da0; --win: #d8b65e;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11171d; --surface: #182029; --fg: #e2e9ef; --muted: #9babb8; --line: #2b3742;
+  --eye: #7cc0a4; --eye-soft: #1b2d27; --head: #79a6ea; --head-soft: #1a2638;
+  --brush: #e7a062; --brush-soft: #33251a; --warn: #ec8b78;
+  --sky: #23364a; --bldg: #5c6f82; --bldg2: #7b8da0; --win: #d8b65e;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--f-body); font-size: 16px; line-height: 1.85;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 4rem;
+}
+.wrap { max-width: 66rem; margin: 0 auto; display: flex; flex-direction: column; gap: 3.5rem; }
+.prose { max-width: 44em; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; line-height: 1.35; margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 3.1rem); font-weight: 900; letter-spacing: .01em; }
+h2 { font-size: 1.6rem; font-weight: 700; }
+h3 { font-size: 1.12rem; font-weight: 700; }
+p { margin: 0; }
+section { display: flex; flex-direction: column; gap: 1.1rem; }
+.eyebrow { font-family: var(--f-mono); font-size: .78rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.lede { font-size: 1.12rem; color: var(--fg); max-width: 40em; }
+.muted { color: var(--muted); }
+code, .mono { font-family: var(--f-mono); font-size: .88em; }
+code { background: color-mix(in srgb, var(--line) 55%, transparent); padding: .08em .35em; border-radius: 4px; }
+a { color: var(--head); }
+
+header.hero { padding-block: 3.5rem 0; display: flex; flex-direction: column; gap: 1rem; }
+.toc { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+.toc a { font-size: .86rem; text-decoration: none; color: var(--fg); border: 1px solid var(--line); background: var(--surface); padding: .25rem .75rem; border-radius: 999px; }
+.toc a:hover, .toc a:focus-visible { border-color: var(--head); color: var(--head); outline: none; }
+
+.part { font-weight: 700; }
+.part.eye { color: var(--eye); } .part.head { color: var(--head); } .part.brush { color: var(--brush); }
+
+.figure { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 1.25rem; display: flex; flex-direction: column; gap: .75rem; }
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.figure svg { display: block; }
+.figcap { font-size: .86rem; color: var(--muted); }
+
+svg text { font-family: var(--f-body); fill: var(--fg); }
+svg .t-big { font-family: var(--f-display); font-weight: 900; font-size: 26px; }
+svg .t-name { font-family: var(--f-display); font-weight: 700; font-size: 15px; }
+svg .t-sub { font-size: 12px; fill: var(--muted); }
+svg .t-mono { font-family: var(--f-mono); font-size: 11.5px; fill: var(--muted); }
+svg .arrow { stroke: var(--muted); stroke-width: 1.6; fill: none; }
+svg .ah { fill: var(--muted); }
+svg .box-eye { fill: var(--eye-soft); stroke: var(--eye); stroke-width: 1.6; }
+svg .box-head { fill: var(--head-soft); stroke: var(--head); stroke-width: 1.6; }
+svg .box-brush { fill: var(--brush-soft); stroke: var(--brush); stroke-width: 1.6; }
+svg .box-plain { fill: var(--surface); stroke: var(--line); stroke-width: 1.4; }
+svg .c-eye { fill: var(--eye); } svg .c-head { fill: var(--head); } svg .c-brush { fill: var(--brush); }
+svg .loop { stroke: var(--head); stroke-width: 1.6; fill: none; stroke-dasharray: 5 4; }
+svg .ah-head { fill: var(--head); }
+svg .sky { fill: var(--sky); } svg .b1 { fill: var(--bldg); } svg .b2 { fill: var(--bldg2); } svg .w { fill: var(--win); }
+svg .frame { fill: none; stroke: var(--fg); stroke-width: 3; }
+
+.parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.pcard { background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 12px; padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: .4rem; min-width: 0; }
+.pcard .k { font-family: var(--f-display); font-weight: 900; font-size: 1.5rem; color: var(--c); line-height: 1.2; }
+.pcard .n { font-weight: 700; }
+.pcard p { font-size: .93rem; }
+.pcard .spec { font-family: var(--f-mono); font-size: .78rem; color: var(--muted); line-height: 1.6; }
+
+ol.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; counter-reset: s; max-width: 48em; }
+ol.steps li { counter-increment: s; display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); gap: .9rem; padding-block: .9rem; border-top: 1px solid var(--line); }
+ol.steps li:last-child { border-bottom: 1px solid var(--line); }
+ol.steps li::before { content: counter(s); font-family: var(--f-mono); font-weight: 600; font-size: .95rem; width: 2.1rem; height: 2.1rem; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 1.5px solid var(--c, var(--muted)); color: var(--c, var(--muted)); }
+ol.steps li > div { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+ol.steps .who { font-size: .78rem; letter-spacing: .08em; font-weight: 700; color: var(--c, var(--muted)); }
+
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.dcard { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem 1.2rem; display: flex; flex-direction: column; gap: .6rem; min-width: 0; }
+.dcard h3 { color: var(--c); }
+.dcard .q { font-family: var(--f-display); font-weight: 700; font-size: 1.05rem; }
+.dcard dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .35rem .9rem; font-size: .92rem; }
+.dcard dt { color: var(--muted); white-space: nowrap; }
+.dcard dd { margin: 0; }
+
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 38rem; font-size: .93rem; }
+th, td { text-align: left; vertical-align: top; padding: .7rem .9rem; border-bottom: 1px solid var(--line); }
+tr:last-child td { border-bottom: none; }
+th { font-size: .8rem; letter-spacing: .06em; color: var(--muted); font-weight: 700; background: color-mix(in srgb, var(--bg) 60%, var(--surface)); }
+td .tag { display: inline-block; font-size: .76rem; font-weight: 700; padding: .05rem .55rem; border-radius: 999px; background: var(--s); color: var(--c); white-space: nowrap; }
+.tag.eye { --s: var(--eye-soft); --c: var(--eye); } .tag.head { --s: var(--head-soft); --c: var(--head); } .tag.brush { --s: var(--brush-soft); --c: var(--brush); }
+.tag.no { --s: color-mix(in srgb, var(--warn) 14%, transparent); --c: var(--warn); }
+
+.note { border-left: 3px solid var(--line); padding: .2rem 0 .2rem 1rem; color: var(--muted); font-size: .93rem; max-width: 44em; }
+ul.plain { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: .4rem; max-width: 46em; }
+
+.strip { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.strip canvas { width: 64px; height: 64px; border-radius: 6px; border: 1px solid var(--line); image-rendering: pixelated; }
+.strip .arr { color: var(--muted); font-family: var(--f-mono); }
+.strip .lab { font-size: .8rem; color: var(--muted); font-family: var(--f-mono); }
+
+@media (max-width: 760px) {
+  .parts, .two { grid-template-columns: minmax(0, 1fr); }
+  h2 { font-size: 1.4rem; }
+}
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+
+<div class="wrap">
+
+<header class="hero">
+  <div class="eyebrow">MESA World Model · 拡散版 (flow)</div>
+  <h1>MESA 世界モデルのしくみ</h1>
+  <p class="lede">いま見えている景色と、押したキー (前進・左・右・後退) だけから、<strong>次に何が見えるか</strong>を 1 歩ずつ想像するモデルです。地図や座標は渡していません。このページでは、その 1 歩がどう作られるかを、部品ごとに説明します。</p>
+  <nav class="toc" aria-label="目次">
+    <a href="#parts">3 つの部品</a>
+    <a href="#step">1 歩のあいだ</a>
+    <a href="#two">拡散は 2 か所</a>
+    <a href="#fix">崩れ方と直す場所</a>
+    <a href="#train">Colab での学習</a>
+    <a href="#app">アプリのつまみ</a>
+    <a href="#tesla">Tesla との違い</a>
+    <a href="#open">未確認のこと</a>
+  </nav>
+</header>
+
+<!-- ───────── 全体図 ───────── -->
+<section id="parts">
+  <h2>3 つの部品: 目・頭・絵筆</h2>
+  <p class="prose">モデルは 3 つの部品でできています。<span class="part eye">目</span>が景色を数の並び (特徴) に変え、<span class="part head">頭</span>が次の特徴を想像し、<span class="part brush">絵筆</span>がその特徴を人が見られる絵に戻します。考えるのは頭だけで、絵筆は想像を目で見るためだけにあります。</p>
+
+  <div class="figure">
+    <div class="scroll">
+      <svg viewBox="0 0 1040 330" style="width:100%;min-width:760px;height:auto" role="img" aria-label="景色から DINOv2、特徴、世界モデル、次の特徴、復元器、拡散復元器へと流れる図">
+        <defs>
+          <symbol id="sky" viewBox="0 0 100 80">
+            <rect style="fill:var(--sky)" x="0" y="0" width="100" height="80"/>
+            <rect style="fill:var(--bldg2)" x="2" y="30" width="22" height="50"/>
+            <rect style="fill:var(--bldg)" x="22" y="14" width="26" height="66"/>
+            <rect style="fill:var(--bldg2)" x="50" y="36" width="18" height="44"/>
+            <rect style="fill:var(--bldg)" x="68" y="22" width="30" height="58"/>
+            <g style="fill:var(--win)">
+              <rect x="27" y="20" width="5" height="6"/><rect x="38" y="20" width="5" height="6"/>
+              <rect x="27" y="32" width="5" height="6"/><rect x="38" y="32" width="5" height="6"/>
+              <rect x="27" y="44" width="5" height="6"/><rect x="38" y="44" width="5" height="6"/>
+              <rect x="73" y="28" width="6" height="6"/><rect x="86" y="28" width="6" height="6"/>
+              <rect x="73" y="40" width="6" height="6"/><rect x="86" y="40" width="6" height="6"/>
+              <rect x="73" y="52" width="6" height="6"/><rect x="86" y="52" width="6" height="6"/>
+              <rect x="7" y="38" width="4" height="5"/><rect x="15" y="38" width="4" height="5"/>
+              <rect x="55" y="44" width="4" height="5"/><rect x="55" y="56" width="4" height="5"/>
+            </g>
+          </symbol>
+          <filter id="blur3" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="2.2"/></filter>
+          <clipPath id="clipA"><rect x="20" y="78" width="110" height="88" rx="6"/></clipPath>
+          <clipPath id="clipF1"><rect x="832" y="44" width="62" height="50" rx="4"/></clipPath>
+          <clipPath id="clipF2"><rect x="832" y="166" width="62" height="50" rx="4"/></clipPath>
+          <marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+          <marker id="mh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah-head" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+
+        <!-- loop: imagination feeds back -->
+        <path class="loop" d="M730 72 C 730 22, 380 22, 380 72" marker-end="url(#mh)"/>
+        <text x="555" y="22" text-anchor="middle" class="t-sub" style="fill:var(--head)">想像を次の入力にして、また 1 歩 (または本物の景色に戻す)</text>
+
+        <!-- A: view -->
+        <g clip-path="url(#clipA)"><use href="#sky" x="20" y="78" width="110" height="88" preserveAspectRatio="none"/></g>
+        <rect x="20" y="78" width="110" height="88" rx="6" fill="none" stroke="var(--line)"/>
+        <text x="75" y="190" text-anchor="middle" class="t-name">いまの景色</text>
+        <text x="75" y="208" text-anchor="middle" class="t-mono">256×256</text>
+
+        <path class="arrow" d="M134 122 H 160" marker-end="url(#m)"/>
+
+        <!-- B: eye -->
+        <rect class="box-eye" x="166" y="72" width="128" height="100" rx="10"/>
+        <text x="230" y="110" text-anchor="middle" class="t-big c-eye" style="fill:var(--eye)">目</text>
+        <text x="230" y="136" text-anchor="middle" class="t-name">DINOv2</text>
+        <text x="230" y="155" text-anchor="middle" class="t-sub">学習しない (借り物)</text>
+
+        <path class="arrow" d="M298 122 H 324" marker-end="url(#m)"/>
+
+        <!-- C: feature grid -->
+        <g id="gridC" transform="translate(330 74)"></g>
+        <rect x="330" y="74" width="96" height="96" fill="none" stroke="var(--eye)" stroke-width="1.4"/>
+        <text x="378" y="190" text-anchor="middle" class="t-name">特徴</text>
+        <text x="378" y="208" text-anchor="middle" class="t-mono">16×16 マス × 384</text>
+
+        <path class="arrow" d="M430 122 H 462" marker-end="url(#m)"/>
+
+        <!-- D: head -->
+        <rect class="box-head" x="468" y="64" width="176" height="116" rx="10"/>
+        <text x="556" y="100" text-anchor="middle" class="t-big" style="fill:var(--head)">頭</text>
+        <text x="556" y="126" text-anchor="middle" class="t-name">世界モデル</text>
+        <text x="556" y="146" text-anchor="middle" class="t-sub">文脈を読む Transformer</text>
+        <text x="556" y="164" text-anchor="middle" class="t-sub">+ ノイズから 8 回で描く</text>
+
+        <!-- inputs into head -->
+        <rect class="box-plain" x="372" y="248" width="132" height="50" rx="25"/>
+        <text x="438" y="270" text-anchor="middle" class="t-name" style="font-size:13px">行動の番号</text>
+        <text x="438" y="287" text-anchor="middle" class="t-mono">前進/左/右/後退</text>
+        <rect class="box-plain" x="516" y="248" width="80" height="50" rx="25"/>
+        <text x="556" y="270" text-anchor="middle" class="t-name" style="font-size:13px">長い記憶</text>
+        <text x="556" y="287" text-anchor="middle" class="t-mono">28 歩前まで</text>
+        <rect class="box-plain" x="608" y="248" width="132" height="50" rx="25"/>
+        <text x="674" y="270" text-anchor="middle" class="t-name" style="font-size:13px">住民の位置</text>
+        <text x="674" y="287" text-anchor="middle" class="t-mono">自分からの相対位置</text>
+        <path class="arrow" d="M438 246 L 520 186" marker-end="url(#m)"/>
+        <path class="arrow" d="M556 246 L 556 186" marker-end="url(#m)"/>
+        <path class="arrow" d="M674 246 L 592 186" marker-end="url(#m)"/>
+
+        <path class="arrow" d="M648 122 H 676" marker-end="url(#m)"/>
+
+        <!-- E: next feature -->
+        <g id="gridE" transform="translate(682 74)"></g>
+        <rect x="682" y="74" width="96" height="96" fill="none" stroke="var(--head)" stroke-width="1.4"/>
+        <text x="730" y="190" text-anchor="middle" class="t-name">次の特徴</text>
+        <text x="730" y="208" text-anchor="middle" class="t-mono">想像</text>
+
+        <path class="arrow" d="M782 110 C 800 110, 804 70, 820 70" marker-end="url(#m)"/>
+
+        <!-- F1: decoder -->
+        <rect class="box-brush" x="824" y="36" width="206" height="66" rx="10"/>
+        <g clip-path="url(#clipF1)" filter="url(#blur3)"><use href="#sky" x="832" y="44" width="62" height="50" preserveAspectRatio="none"/></g>
+        <text x="904" y="62" class="t-name" style="fill:var(--brush)">絵筆 1 復元器</text>
+        <text x="904" y="80" class="t-sub">1 回で下書き</text>
+        <text x="904" y="95" class="t-sub">(細部はぼやける)</text>
+
+        <path class="arrow" d="M927 104 V 152" marker-end="url(#m)"/>
+
+        <!-- F2: diffusion decoder -->
+        <rect class="box-brush" x="824" y="158" width="206" height="66" rx="10"/>
+        <g clip-path="url(#clipF2)"><use href="#sky" x="832" y="166" width="62" height="50" preserveAspectRatio="none"/></g>
+        <text x="904" y="184" class="t-name" style="fill:var(--brush)">絵筆 2 拡散復元器</text>
+        <text x="904" y="202" class="t-sub">細部を 4 回で描き込む</text>
+        <text x="904" y="217" class="t-mono">256×256</text>
+
+        <text x="927" y="252" text-anchor="middle" class="t-sub">画面に出る絵</text>
+      </svg>
+    </div>
+    <p class="figcap">点線の矢印が「想像の続き」です。頭が描いた次の特徴を、そのまま次の 1 歩の入力にします。絵筆の出した絵は、頭には戻りません。</p>
+  </div>
+
+  <div class="parts">
+    <div class="pcard" style="--c:var(--eye)">
+      <div class="k">目</div>
+      <div class="n">DINOv2 (凍結)</div>
+      <p>画像を 16×16 のマスに分け、マスごとに 384 個の数で「そこに何があるか」を表します。Meta が公開した学習済みのものをそのまま使い、学習しません。</p>
+      <div class="spec">入力 224×224 · 出力 16×16×384</div>
+    </div>
+    <div class="pcard" style="--c:var(--head)">
+      <div class="k">頭</div>
+      <div class="n">世界モデル (拡散)</div>
+      <p>過去の特徴と行動から、次の特徴を想像します。迷ったときは平均を取らず、ノイズから描いて「ありえる未来の 1 つ」を選びます。</p>
+      <div class="spec">sharp: 幅 384 · 6 層 · FlowHead 3 層 · 8 回</div>
+    </div>
+    <div class="pcard" style="--c:var(--brush)">
+      <div class="k">絵筆</div>
+      <div class="n">復元器 + 拡散復元器</div>
+      <p>特徴を 256×256 の絵に戻します。ふつうの復元器が下書きを描き、拡散復元器が特徴に残っていない細かい形を描き足します。</p>
+      <div class="spec">下書き 1 回 · 描き込み 4 回 (0〜16)</div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────── 1 歩 ───────── -->
+<section id="step">
+  <h2>1 歩のあいだに起きること</h2>
+  <p class="prose">W を 1 回押したとき、アプリの中では次の順に計算が進みます。</p>
+  <ol class="steps">
+    <li style="--c:var(--eye)"><div><span class="who">目</span><h3>見えている景色を特徴にする</h3><p>最初の 1 歩は、本当に見た直近 3 枚の景色から始めます。DINOv2 が 3 枚を特徴に変えます。</p></div></li>
+    <li style="--c:var(--head)"><div><span class="who">頭</span><h3>文脈をそろえる</h3><p>直近 3 枚の特徴に、長い記憶 (2 歩おきに 14 枚、28 歩前まで。4×4 に粗くして持つ)、押したキーの番号、ほかの住民の相対位置を加えます。行動は文章ではなく番号で渡し、モデルの中で学習済みのベクトルに変わります。</p></div></li>
+    <li style="--c:var(--head)"><div><span class="who">頭</span><h3>ノイズから次の特徴を描く</h3><p>Transformer が文脈を読み、FlowHead がでたらめなノイズから始めて、8 回に分けて少しずつノイズを取り除き、次の 16×16×384 を描きます。最初のノイズの大きさが「ゆらぎ」です。</p></div></li>
+    <li style="--c:var(--brush)"><div><span class="who">絵筆</span><h3>下書きを描く</h3><p>ふつうの復元器が、特徴から 256×256 の絵を 1 回で描きます。直前に本当に見た景色も手がかりに渡すので、壁の色や模様はそこから写せます。</p></div></li>
+    <li style="--c:var(--brush)"><div><span class="who">絵筆</span><h3>細部を描き込む</h3><p>拡散復元器が、下書きとの差をノイズから 4 回で描き、窓の縁のような細かい形を足します。</p></div></li>
+    <li style="--c:var(--head)"><div><span class="who">頭</span><h3>次の 1 歩へ</h3><p>想像した特徴を次の入力にして、続けて歩けます。メニューで「毎回、本当に見えている景色から想像し直す」を入れておくと、歩くたびに本物の景色に戻してから想像します。</p></div></li>
+  </ol>
+</section>
+
+<!-- ───────── 2 か所 ───────── -->
+<section id="two">
+  <h2>拡散は 2 か所で使っている</h2>
+  <p class="prose">拡散 (フローマッチング) は、頭と絵筆の両方で使っています。どちらも「ノイズから何回かに分けて描く」点は同じですが、描くものと、決めることが違います。</p>
+
+  <div class="two">
+    <div class="dcard" style="--c:var(--head)">
+      <h3>頭の拡散 (世界モデル)</h3>
+      <div class="q">次に「何が」見えるかを決める</div>
+      <dl>
+        <dt>描くもの</dt><dd>次の特徴 16×16×384</dd>
+        <dt>決めること</dt><dd>曲がり角の先に建物があるか、道がどちらへ続くか</dd>
+        <dt>回数</dt><dd>8 回 (アプリで変えられる)</dd>
+        <dt>乱数を変えると</dt><dd>別の未来になる (「別の未来」ボタン)</dd>
+        <dt>学習の材料</dt><dd>本物の特徴の並び</dd>
+      </dl>
+    </div>
+    <div class="dcard" style="--c:var(--brush)">
+      <h3>絵筆の拡散 (拡散復元器)</h3>
+      <div class="q">それが「どう」見えるかを決める</div>
+      <dl>
+        <dt>描くもの</dt><dd>256×256 の画素 (下書きとの差)</dd>
+        <dt>決めること</dt><dd>窓の縁の位置、模様の細かい線</dd>
+        <dt>回数</dt><dd>4 回 (0 にすると下書きのまま)</dd>
+        <dt>乱数を変えると</dt><dd>窓の形が少し変わる。建物の配置は変わらない</dd>
+        <dt>学習の材料</dt><dd>本物の特徴と本物の絵だけ</dd>
+      </dl>
+    </div>
+  </div>
+
+  <div class="figure">
+    <h3>なぜ、1 回で描く復元器はぼやけるのか</h3>
+    <div class="scroll">
+      <svg viewBox="0 0 760 220" style="width:100%;max-width:760px;min-width:600px;height:auto" role="img" aria-label="3 つの候補を平均するとぼやけ、1 つを選ぶとくっきりする図">
+        <text x="150" y="22" text-anchor="middle" class="t-sub">特徴からは決めきれない、窓の縁の候補</text>
+        <g transform="translate(20 38)">
+          <rect class="b1" width="80" height="110" rx="3"/><rect x="18" y="22" width="40" height="52" class="w"/><rect x="18" y="22" width="40" height="52" class="frame"/>
+        </g>
+        <g transform="translate(110 38)">
+          <rect class="b1" width="80" height="110" rx="3"/><rect x="24" y="30" width="40" height="52" class="w"/><rect x="24" y="30" width="40" height="52" class="frame"/>
+        </g>
+        <g transform="translate(200 38)">
+          <rect class="b1" width="80" height="110" rx="3"/><rect x="12" y="34" width="40" height="52" class="w"/><rect x="12" y="34" width="40" height="52" class="frame"/>
+        </g>
+        <text x="60" y="170" text-anchor="middle" class="t-mono">候補 A</text>
+        <text x="150" y="170" text-anchor="middle" class="t-mono">候補 B</text>
+        <text x="240" y="170" text-anchor="middle" class="t-mono">候補 C</text>
+
+        <path class="arrow" d="M300 75 C 360 75, 370 70, 410 70" marker-end="url(#m2)"/>
+        <path class="arrow" d="M300 115 C 360 115, 370 125, 410 125" marker-end="url(#m2)"/>
+        <defs><marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+
+        <!-- average -->
+        <g transform="translate(420 30)">
+          <rect class="b1" width="80" height="110" rx="3"/>
+          <g filter="url(#blur3)" opacity=".9">
+            <rect x="18" y="22" width="40" height="52" class="w" opacity=".34"/><rect x="18" y="22" width="40" height="52" class="frame" opacity=".34"/>
+            <rect x="24" y="30" width="40" height="52" class="w" opacity=".34"/><rect x="24" y="30" width="40" height="52" class="frame" opacity=".34"/>
+            <rect x="12" y="34" width="40" height="52" class="w" opacity=".34"/><rect x="12" y="34" width="40" height="52" class="frame" opacity=".34"/>
+          </g>
+        </g>
+        <text x="520" y="62" class="t-name">ふつうの復元器</text>
+        <text x="520" y="82" class="t-sub">3 つの平均を描く</text>
+        <text x="520" y="100" class="t-sub" style="fill:var(--warn)">→ どの候補でもない、ぼやけた窓</text>
+
+        <!-- pick one -->
+        <g transform="translate(420 150) scale(.55)">
+          <rect class="b1" width="80" height="110" rx="3"/><rect x="24" y="30" width="40" height="52" class="w"/><rect x="24" y="30" width="40" height="52" class="frame"/>
+        </g>
+        <text x="520" y="168" class="t-name">拡散復元器</text>
+        <text x="520" y="188" class="t-sub">乱数で 1 つ選んで描く</text>
+        <text x="520" y="206" class="t-sub" style="fill:var(--eye)">→ くっきりした、ありえる窓</text>
+      </svg>
+    </div>
+    <p class="figcap">DINOv2 の特徴は「このあたりに窓がある」ことは覚えていても、縁が何画素目にあるかまでは残していません。1 回で当てる復元器は、外れを減らすために候補の平均を描くので、細部がぼやけます。拡散復元器は候補の 1 つを選んで描くので、くっきりします。ただし本物と同じ候補を選ぶとは限りません。</p>
+  </div>
+
+  <div class="figure">
+    <h3>ノイズから描くとは</h3>
+    <div class="strip" id="strip" aria-label="ノイズから少しずつ特徴が現れる様子"></div>
+    <p class="figcap">頭はこれを特徴の 16×16 マスの上で 8 回、絵筆 2 は 256×256 の画素の上で 4 回行います。最初のノイズを小さくする (ゆらぎを下げる) と、いつも同じ無難な結果に近づきます。上の図は説明用の模式図です。</p>
+  </div>
+</section>
+
+<!-- ───────── 崩れ方 ───────── -->
+<section id="fix">
+  <h2>見た目の崩れ方と、直す場所</h2>
+  <p class="prose">これまで試して分かったことです。崩れ方ごとに、原因のある部品が違います。</p>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>見え方</th><th>原因のある部品</th><th>理由</th><th>直し方</th></tr></thead>
+      <tbody>
+        <tr><td>建物の形が崩れる、マス目のような模様が出る</td><td><span class="tag head">頭</span></td><td>想像した特徴そのものが崩れている。絵筆はそれを忠実に描いているだけ</td><td>世界モデルを長く学習する。例: <code>OVERRIDE = dict(WM_STEPS=40000, FLOW_DEPTH=5)</code></td></tr>
+        <tr><td>窓の縁などの細かい形がぼやける</td><td><span class="tag brush">絵筆</span></td><td>特徴に細部が残っておらず、1 回で描く復元器は平均を描く</td><td>拡散復元器 (<code>DDEC</code>) を使う。今回入れたもの</td></tr>
+        <tr><td>歩くというより、ワープするように動く</td><td><span class="tag head">頭</span></td><td>ゆらぎを下げると 1 歩の動きが小さくなり、本物の景色に戻したときに一気に追いつく</td><td>ゆらぎは 1 のままにする</td></tr>
+        <tr><td>画面全体がピンボケになった</td><td><span class="tag no">やってはいけない</span></td><td>想像した特徴から本物の絵を当てる練習をさせると、復元器は平均を描くのが得になる</td><td><code>DEC_FLOW_TUNE</code> は 0 のまま。拡散復元器も本物の特徴だけで学習している</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">拡散復元器は、頭が崩した形は直せません。崩れた特徴を、崩れたままくっきり描きます。建物の形が崩れるのは頭の担当、ぼやけるのは絵筆の担当、と分けて考えると、どちらに手を入れるか決めやすくなります。</p>
+</section>
+
+<!-- ───────── 学習 ───────── -->
+<section id="train">
+  <h2>Colab での学習の順番</h2>
+  <p class="prose"><code>colab/world_model_mesa_flow.ipynb</code> を「すべて実行」すると、次の順に進みます。sharp の場合の数字です。途中で切れても、Drive の途中経過から続けます。</p>
+  <ol class="steps">
+    <li><div><h3>データを作る</h3><p>128 の街を、1 つにつき 4 回 × 100 歩ずつ歩いて描画し、DINOv2 の特徴にします。歩く時間の 30% は「その場で 1 周」「振り返る」などの決まった動きです。前に作ったデータが Drive にあれば読むだけです。</p></div></li>
+    <li style="--c:var(--head)"><div><span class="who">頭</span><h3>世界モデルを学習する</h3><p>20000 回。後半は自分の予測を次の入力にして 4 歩先まで当てる練習も入ります。</p></div></li>
+    <li style="--c:var(--brush)"><div><span class="who">絵筆 1</span><h3>復元器を用意する</h3><p>1 回で当てる版のノートブックを同じ PRESET で回してあれば、その復元器を借ります (学習を飛ばす)。</p></div></li>
+    <li style="--c:var(--brush)"><div><span class="who">絵筆 2</span><h3>拡散復元器を学習する</h3><p>12000 回。A100 で 20〜40 分の見込み (未計測)。終わると「実際 / ふつう / 拡散」を並べた図と、絵の細かさの数字が出ます。</p></div></li>
+    <li><div><h3>評価と計画</h3><p>何歩先まで当たるか、1 周して戻ったら同じ景色になるか、1 回で当てる版と比べてどうかを測ります。</p></div></li>
+    <li><div><h3>書き出す</h3><p>Drive の <code>export_flow_sharp/</code> に書き出し、<code>HF_MODEL_REPO</code> があれば Hugging Face にも上げます。</p></div></li>
+  </ol>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>書き出すファイル</th><th>部品</th><th>中身</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">world_model.safetensors</td><td><span class="tag head">頭</span></td><td>世界モデル (Transformer と FlowHead)</td></tr>
+        <tr><td class="mono">decoder.safetensors</td><td><span class="tag brush">絵筆 1</span></td><td>ふつうの復元器 (下書き)</td></tr>
+        <tr><td class="mono">diff_decoder.safetensors</td><td><span class="tag brush">絵筆 2</span></td><td>拡散復元器。あればアプリが自動で使う</td></tr>
+        <tr><td class="mono">inverse_dynamics.safetensors</td><td><span class="tag head">頭</span></td><td>逆動力学 (2 枚の景色のあいだの行動を当てる)</td></tr>
+        <tr><td class="mono">feat_stats.safetensors</td><td><span class="tag eye">目</span></td><td>特徴をそろえるための平均と標準偏差</td></tr>
+        <tr><td class="mono">config.json</td><td>全体</td><td>大きさ・行動・描画・住民・拡散の設定</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ───────── アプリ ───────── -->
+<section id="app">
+  <h2>アプリのつまみ</h2>
+  <p class="prose"><code>./mac/run_flow.sh</code> (または Hugging Face の Space) で開く画面の操作です。「拡散の描き方」はメニューの中にあります。</p>
+  <div class="tbl">
+    <table>
+      <thead><tr><th>操作</th><th>効く部品</th><th>上げると / 入れると</th></tr></thead>
+      <tbody>
+        <tr><td>W A S D (矢印キー)</td><td><span class="tag head">頭</span></td><td>前進・左・右・後退の番号を渡して 1 歩想像する</td></tr>
+        <tr><td>別の未来 (R)</td><td><span class="tag head">頭</span></td><td>同じ場所・同じ行動のまま、乱数だけ変えて描き直す</td></tr>
+        <tr><td>ノイズを取り除く回数</td><td><span class="tag head">頭</span></td><td>特徴が丁寧になるが遅い (既定 8)</td></tr>
+        <tr><td>ゆらぎ</td><td><span class="tag head">頭</span></td><td>1 で学習どおり。0 に近いほど無難で動きが小さい</td></tr>
+        <tr><td>乱数を固定</td><td><span class="tag head">頭</span> <span class="tag brush">絵筆</span></td><td>同じ操作で同じ絵になる</td></tr>
+        <tr><td>絵に細部を描き込む回数</td><td><span class="tag brush">絵筆 2</span></td><td>細部がくっきりするが遅い (既定 4、0 で下書きのまま)</td></tr>
+        <tr><td>毎回、本当に見えている景色から想像し直す</td><td><span class="tag head">頭</span></td><td>入れると誤差がたまらない。外すと想像の続きを想像し続ける</td></tr>
+        <tr><td>復元器に本物の手がかり画像を渡す</td><td><span class="tag brush">絵筆</span></td><td>入れると壁の色や模様を本物から写せる</td></tr>
+        <tr><td>右上の小窓に本物 (REAL) を出す</td><td>答え合わせ</td><td>本物の描画器の景色を重ねて見比べる</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">速さの目安 (Mac の CPU、小さいモデル、12 歩): 描き込みなしで約 4 秒、描き込み 4 回で約 20 秒、8 回で約 36 秒。遅いときは描き込みを 1〜2 回に下げてください。</p>
+</section>
+
+<!-- ───────── Tesla ───────── -->
+<section id="tesla">
+  <h2>Tesla Reality View との違い</h2>
+  <p class="prose">発表された説明では、Tesla の Reality View も「特徴から拡散で絵を描く」形をとっています。考え方は近いですが、目的が違います。</p>
+  <div class="tbl">
+    <table>
+      <thead><tr><th></th><th>MESA 世界モデル</th><th>Tesla Reality View (発表による)</th></tr></thead>
+      <tbody>
+        <tr><td>描くもの</td><td>これから見える景色 (未来)</td><td>いまの周りを、上から見下ろした視点で (現在)</td></tr>
+        <tr><td>入力</td><td>1 つの目線の DINOv2 の特徴と行動</td><td>車のカメラ群から作った特徴</td></tr>
+        <tr><td>拡散する場所</td><td>特徴 (頭) と画素 (絵筆 2) の 2 か所</td><td>特徴から画素を直接</td></tr>
+        <tr><td>描く回数</td><td>頭 8 回 + 絵筆 4 回</td><td>mean-flow で 1〜2 回</td></tr>
+        <tr><td>大きさ</td><td>拡散復元器で約 950 万パラメータ</td><td>約 10 億パラメータ</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">mean-flow は、何回にも分けて描く代わりに 1〜2 回で同じ絵に届くよう学習する方法です。MESA にはまだ入れていません。入れれば、細部の描き込みの遅さを減らせる見込みがあります。</p>
+</section>
+
+<!-- ───────── 未確認 ───────── -->
+<section id="open">
+  <h2>まだ確かめていないこと</h2>
+  <ul class="plain">
+    <li>拡散復元器で、Colab の sharp のモデルの建物が本当にくっきりするか。Mac では 40 回だけ学習した小さいモデルで、動くことだけを確かめました。</li>
+    <li>拡散復元器の学習にかかる時間 (A100 で 20〜40 分は見込みです)。</li>
+    <li>長い学習 (<code>WM_STEPS=40000</code>, <code>FLOW_DEPTH=5</code>) で、建物の形の崩れがどれだけ減るか。</li>
+    <li>Hugging Face の Space で使うには、<code>app/mesa_wm/diff_decoder.py</code>・<code>sim_flow.py</code>・<code>app_flow.py</code> を上げ直し、<code>diff_decoder.safetensors</code> の入ったモデルを置く必要があります。</li>
+  </ul>
+</section>
+
+</div>
+
+<script>
+(function () {
+  // deterministic pseudo-random so the page looks the same every load
+  function rng(seed) { let s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+  // a feature-like pattern: brighter where "buildings" are
+  function pattern(x, y, n) {
+    const u = x / (n - 1), v = y / (n - 1);
+    const h = [0.62, 0.82, 0.45, 0.72][Math.min(3, Math.floor(u * 4))];
+    return v > 1 - h ? 0.25 + 0.6 * ((x * 7 + y * 3) % 5) / 5 : 0.08 + 0.1 * u;
+  }
+  function grid(id, cls, seed, mix) {
+    const g = document.getElementById(id); if (!g) return;
+    const n = 8, cell = 12, r = rng(seed), NS = "http://www.w3.org/2000/svg";
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const rect = document.createElementNS(NS, "rect");
+      const val = (1 - mix) * r() + mix * pattern(x, y, n);
+      rect.setAttribute("x", x * cell); rect.setAttribute("y", y * cell);
+      rect.setAttribute("width", cell); rect.setAttribute("height", cell);
+      rect.setAttribute("class", cls);
+      rect.setAttribute("opacity", (0.12 + 0.85 * val).toFixed(2));
+      g.appendChild(rect);
+    }
+  }
+  grid("gridC", "c-eye", 7, 0.85);
+  grid("gridE", "c-head", 11, 0.8);
+
+  // noise → feature strip
+  const strip = document.getElementById("strip");
+  if (strip) {
+    const css = getComputedStyle(document.documentElement);
+    const steps = [0, 0.25, 0.5, 0.75, 1];
+    const labels = ["ノイズ", "2 回目", "4 回目", "6 回目", "8 回目"];
+    const n = 16, base = rng(3), noise = [];
+    for (let i = 0; i < n * n; i++) noise.push(base());
+    steps.forEach(function (t, i) {
+      const wrap = document.createElement("div");
+      wrap.style.display = "flex"; wrap.style.flexDirection = "column"; wrap.style.alignItems = "center"; wrap.style.gap = "4px";
+      const c = document.createElement("canvas"); c.width = n; c.height = n;
+      const ctx = c.getContext("2d");
+      const col = css.getPropertyValue("--head").trim() || "#2b5ea7";
+      const bg = css.getPropertyValue("--surface").trim() || "#fff";
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, n, n);
+      ctx.fillStyle = col;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        ctx.globalAlpha = Math.max(0.05, Math.min(1, (1 - t) * noise[y * n + x] + t * pattern(x, y, n)));
+        ctx.fillRect(x, y, 1, 1);
+      }
+      const lab = document.createElement("span"); lab.className = "lab"; lab.textContent = labels[i];
+      wrap.appendChild(c); wrap.appendChild(lab); strip.appendChild(wrap);
+      if (i < steps.length - 1) { const a = document.createElement("span"); a.className = "arr"; a.textContent = "→"; strip.appendChild(a); }
+    });
+  }
+})();
+</script>

@@ -31,7 +31,7 @@ MESA の街を歩く住民の「目線」を学習した、小さな世界モデ
 | --- | --- |
 | `colab/world_model_mesa.ipynb` | 学習のノートブック。データ作り・世界モデル・復元器・逆動力学・評価・計画・書き出しまで、これ 1 つ |
 | `colab/world_model_mesa_flow.ipynb` | 拡散 (フローマッチング) 版の学習のノートブック (下の「拡散版」を参照) |
-| `app/app_flow.py`, `app/mesa_wm/flow.py`, `app/mesa_wm/sim_flow.py` | 拡散版のシミュレーター |
+| `app/app_flow.py`, `app/mesa_wm/flow.py`, `app/mesa_wm/sim_flow.py`, `app/mesa_wm/diff_decoder.py` | 拡散版のシミュレーター (`diff_decoder.py` は拡散で細部を描き込む復元器) |
 | `huggingface/model_card.md` | モデルリポジトリの説明 (Hugging Face では `README.md` として置く) |
 | `app/` | シミュレーター (Gradio)。そのまま Hugging Face の Space として置ける。Mac でもこれを動かす |
 | `app/mesa_wm/` | 世界モデル・描画器・住民 (NPC)・シミュレーターの中身 |
@@ -204,7 +204,10 @@ MODEL_DIR=/path/to/export_sharp ./mac/run.sh
 1. **Colab で学習する**: `colab/world_model_mesa_flow.ipynb` を開いて「すべてのセルを実行」。設定は今までのノートブックと同じで、
    拡散版の設定 (`FLOW_DEPTH`, `FLOW_STEPS`, `FLOW_TEMP`, `PLAN_FLOW_STEPS`) が足してあります。
    - 先に今までのノートブックを**同じ `PRESET` で**回してあれば、学習データと復元器を借りるので、その分早く終わります。評価では今までの世界モデルとも並べて比べます
-   - 借りた復元器は、拡散版が想像した特徴で短く学び直します (`DEC_FLOW_TUNE`。sharp で 4000 回)。そのまま使うと、建物などにマス目のような模様が出やすいためです。学び直す前と後を並べた図も出ます
+   - `DEC_FLOW_TUNE` で、借りた復元器を拡散版の想像で学び直すこともできますが、試したところ全体がひどくぼやけたので既定は 0 (借りたまま) です
+   - 復元器の絵を下書きにして、**拡散で細部 (窓の縁など) を描き込む復元器**も学習します (`DDEC`。sharp で 12000 回、A100 で 20〜40 分の見込み)。
+     DINOv2 の特徴に残っていない細かい形を、平均せずに「ありえる形の 1 つ」に決めて描くので、くっきりします。
+     書き出しの `diff_decoder.safetensors` があれば、シミュレーターが自動で使います
    - 書き出しは Drive の `export_flow_<PRESET>/` (今までの `export_<PRESET>/` は上書きしません)
 2. **Hugging Face に置く**: 今までと別のモデルリポジトリ (例: `あなたのユーザー名/mesa-world-model-flow`) にします。ノートブックの最後のセルの `HF_MODEL_REPO` に書くか、`hf upload あなたのユーザー名/mesa-world-model-flow /path/to/export_flow_sharp .`
 3. **Mac で動かす**:
@@ -223,9 +226,11 @@ MODEL_DIR=/path/to/export_sharp ./mac/run.sh
 画面の使い方は今までと同じです (左下の W A S D)。拡散版ならではの操作:
 
 - 右下の **別の未来** (キーボードの R): 直前の歩きを、同じ場所・同じ行動のまま、乱数だけ変えて描き直す
-- メニューの「拡散の描き方」: ノイズを取り除く回数 (多いほど丁寧・遅い)・ゆらぎ (0 = いつも同じ無難な未来)・乱数を固定するか
+- メニューの「拡散の描き方」: ノイズを取り除く回数 (多いほど丁寧・遅い)・ゆらぎ (0 = いつも同じ無難な未来)・乱数を固定するか・
+  絵に細部を描き込む回数 (拡散の復元器。0 = ふつうの復元器だけ)
 
 1 歩ごとにノイズを何回も取り除くので、今までより遅くなります (Mac の CPU で、小さいモデルでも 12 歩に数秒〜十数秒)。
+細部の描き込みは 256×256 の画素の上で行うので、さらに重くなります (Mac の CPU で 12 歩に 4 回描き込むと約 20 秒。遅いときは 1〜2 回か 0 に)。
 
 ---
 

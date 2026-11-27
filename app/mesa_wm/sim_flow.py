@@ -3,6 +3,7 @@
 sim.Simulator (1 回で当てる版) と同じ使い方で、違うのは想像の描き方だけ:
   ・1 歩ごとに、ノイズから steps 回かけて次のフレームを描く
   ・seed (乱数) を変えると、同じ場所・同じ行動からでも別の未来になる。temp = 0 なら、いつも同じ「無難な」未来
+  ・書き出しに diff_decoder.safetensors があれば、絵を描くときに拡散で細部を描き込む (detail=False でふつうの復元器だけ)
 街・本物の描画器・住民・地図・GIF は sim.Simulator のものをそのまま使う。
 """
 import copy
@@ -13,6 +14,7 @@ import os
 import torch
 from safetensors.torch import load_file
 
+from .diff_decoder import DiffDecoder, PixelFlowNet
 from .flow import FlowWorldModel, imagine_flow
 from .models import Decoder, DinoEncoder, InverseDynamics
 from .render import Renderer
@@ -43,6 +45,12 @@ class FlowSimulator(Simulator):
         self.span = self.wm.span
         self.dec = Decoder(D, self.grid_tok, **cfg["decoder"]).to(device).eval()
         self.dec.load_state_dict(ld("decoder.safetensors"))
+        self.ddec = None                                            # 拡散で細部を描き込む復元器 (書き出しにあれば)
+        dcfg = cfg.get("diff_decoder")
+        if dcfg and os.path.exists(os.path.join(model_dir, "diff_decoder.safetensors")):
+            net = PixelFlowNet(D, self.grid_tok, self.dec.out_px, ch=dcfg["ch"]).to(device).eval()
+            net.load_state_dict(ld("diff_decoder.safetensors"))
+            self.ddec = DiffDecoder(self.dec, net, steps=dcfg.get("steps", 4), temp=dcfg.get("temp", 1.0)).eval()
         self.inv = None
         if os.path.exists(os.path.join(model_dir, "inverse_dynamics.safetensors")):
             self.inv = InverseDynamics(D, n_tok, len(self.actions), **cfg["inverse_dynamics"]).to(device).eval()
@@ -55,8 +63,19 @@ class FlowSimulator(Simulator):
         self._cities, self._cur = {}, None
 
     @torch.no_grad()
-    def run(self, state, acts, sync=True, hint=True, steps=None, temp=None, seed=None):
+    def decode(self, z, last_img, hint=True, detail=True, dsteps=None, seed=None):
+        """Simulator.decode と同じ。拡散の復元器があり detail=True なら、dsteps 回 (省くと config の既定) かけて細部を描き込む。
+        seed: 描き込みの乱数 (同じなら同じ絵)"""
+        c = last_img[None].to(self.device).expand(len(z), -1, -1, -1) if (self.has_hint and hint) else None
+        if self.ddec is not None and detail:
+            gen = torch.Generator().manual_seed(int(seed)) if seed is not None else None
+            return self.ddec(z, c, steps=dsteps, gen=gen)
+        return self.dec(z, c) if c is not None else self.dec(z)
+
+    @torch.no_grad()
+    def run(self, state, acts, sync=True, hint=True, steps=None, temp=None, seed=None, detail=True, dsteps=None):
         """Simulator.run と同じ。steps / temp / seed で描き方を変える (省くと config.json の既定、seed=None は毎回違う未来)。
+        detail / dsteps: 拡散で細部を描き込むか / その回数 (decode を参照)。
         state は書き換えないので、同じ state から seed だけ変えて呼び直すと「別の未来」を描ける"""
         steps = self.flow_steps if steps is None else int(steps)
         temp = self.flow_temp if temp is None else float(temp)
@@ -75,7 +94,7 @@ class FlowSimulator(Simulator):
         n_seq = torch.stack(n_all)[None].to(self.device) if ppl is not None else None
         z_imag = imagine_flow(self.wm, z_ctx[None], a_seq, n_seq, steps=steps, temp=temp, seed=seed)[0]   # (K,N,D)
         z_all = torch.cat([z_ctx[-1:], z_imag]).float()
-        imag = self.decode(z_all, state["last_img"], hint)
+        imag = self.decode(z_all, state["last_img"], hint, detail, dsteps, None if seed is None else seed + 1)
         new = poses[-len(acts):]
         real = self.draw(new, pps if ppl is not None else None)
         z_new = self.encode(real[-H:]).cpu()

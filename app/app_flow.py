@@ -93,45 +93,47 @@ def _start(seed, start_seed, hint=True, show_real=False):
 start = gpu(_start)
 
 
-def _walk(st, acts, sync, hint, show_real, fsteps, temp, seed):
+def _walk(st, acts, sync, hint, show_real, fsteps, temp, seed, dsteps):
     """st から acts を歩いて描く。返り値の last = (歩く前の state, acts) は「別の未来」で描き直すのに使う"""
-    real, imag, new = SIM.run(st, acts, sync=sync, hint=hint, steps=fsteps, temp=temp, seed=seed)
+    dsteps = int(dsteps or 0)
+    real, imag, new = SIM.run(st, acts, sync=sync, hint=hint, steps=fsteps, temp=temp, seed=seed,
+                              detail=dsteps > 0, dsteps=dsteps)
     path = save_gif(real, imag, tempfile.mktemp(suffix=".gif"), FPS, show_real=show_real)
     msg = (f"{len(acts)} 歩 ({len(acts) / FPS:.1f} 秒) を想像しました。乱数 {seed} / ノイズを取り除く回数 {int(fsteps)} / "
-           f"ゆらぎ {float(temp):.2f}")
+           f"ゆらぎ {float(temp):.2f}" + (f" / 細部の描き込み {dsteps} 回" if SIM.ddec is not None else ""))
     return new, (st, list(acts)), path, SIM.minimap(new), info(new, msg)
 
 
 @gpu
-def walk(st, acts, sync, hint, show_real, fsteps, temp, rand, seed):
+def walk(st, acts, sync, hint, show_real, fsteps, temp, rand, seed, dsteps):
     if st is None:
         st, *_ = _start(TEST_SEEDS[0], 0, hint, show_real)
     if not acts:
         return st, None, None, SIM.minimap(st), info(st, "歩数が 0 です")
-    return _walk(st, acts, sync, hint, show_real, fsteps, temp, random.randrange(10 ** 6) if rand else int(seed))
+    return _walk(st, acts, sync, hint, show_real, fsteps, temp, random.randrange(10 ** 6) if rand else int(seed), dsteps)
 
 
 @gpu
-def again(st, last, sync, hint, show_real, fsteps, temp):
+def again(st, last, sync, hint, show_real, fsteps, temp, dsteps):
     """直前の歩きを、同じ場所・同じ行動のまま、乱数だけ変えて描き直す"""
     if not last:
         raise gr.Error("まだ歩いていません。先に W A S D で歩いてください")
     prev, acts = last
-    return _walk(prev, acts, sync, hint, show_real, fsteps, temp, random.randrange(10 ** 6))
+    return _walk(prev, acts, sync, hint, show_real, fsteps, temp, random.randrange(10 ** 6), dsteps)
 
 
 def press(name):
-    def f(st, steps, sync, hint, show_real, fsteps, temp, rand, seed):
-        return walk(st, [ACTIONS.index(name)] * int(steps), sync, hint, show_real, fsteps, temp, rand, seed)
+    def f(st, steps, sync, hint, show_real, fsteps, temp, rand, seed, dsteps):
+        return walk(st, [ACTIONS.index(name)] * int(steps), sync, hint, show_real, fsteps, temp, rand, seed, dsteps)
     return f
 
 
-def run_text(st, text, steps, sync, hint, show_real, fsteps, temp, rand, seed):
+def run_text(st, text, steps, sync, hint, show_real, fsteps, temp, rand, seed, dsteps):
     try:
         acts = parse_commands(text, ACTIONS, int(steps))
     except ValueError as e:
         raise gr.Error(str(e))
-    return walk(st, acts, sync, hint, show_real, fsteps, temp, rand, seed)
+    return walk(st, acts, sync, hint, show_real, fsteps, temp, rand, seed, dsteps)
 
 
 # ── 見た目: app.py と同じ。右下に「別の未来」のボタンを足す ──
@@ -204,6 +206,10 @@ with gr.Blocks(title="Mesa world model simulator (flow)", fill_width=True) as de
                              label="ゆらぎ (最初のノイズの大きさ。0 = いつも同じ無難な未来 / 1 = 学習どおり)")
             rand = gr.Checkbox(value=True, label="毎回ちがう乱数で描く (外すと、下の乱数で描く = 同じ指示なら同じ未来)")
             seed_box = gr.Number(value=0, precision=0, label="乱数")
+            dsteps = gr.Slider(0, 16, value=SIM.ddec.steps if SIM.ddec is not None else 0, step=1,
+                               interactive=SIM.ddec is not None,
+                               label="絵に細部を描き込む回数 (拡散の復元器。0 = ふつうの復元器だけ。多いほど丁寧・遅い)"
+                                     + ("" if SIM.ddec is not None else " ※ このモデルには拡散の復元器がありません"))
         show_real = gr.Checkbox(value=False, label="右上の小窓に本物 (REAL) を出す (次に歩いたときから)")
         steps = gr.Slider(1, 60, value=12, step=1, label=f"1 回の歩数 ({FPS} 歩 = 1 秒)")
         sync = gr.Checkbox(value=True, label="毎回、本当に見えている景色から想像し直す (外すと夢の続きを歩く)")
@@ -217,13 +223,13 @@ with gr.Blocks(title="Mesa world model simulator (flow)", fill_width=True) as de
         btn_text = gr.Button("この順に歩く")
 
     outs = [state, last, video, mini, status]
-    flow_in = [fsteps, temp, rand, seed_box]
+    flow_in = [fsteps, temp, rand, seed_box, dsteps]
     btn_start.click(start, [seed, start_seed, hint, show_real], outs, show_progress="minimal")
     for k, name in KEYS:
         if name in ACTIONS:
             keys[k].click(press(name), [state, steps, sync, hint, show_real] + flow_in, outs, show_progress="minimal")
     btn_text.click(run_text, [state, text, steps, sync, hint, show_real] + flow_in, outs, show_progress="minimal")
-    btn_again.click(again, [state, last, sync, hint, show_real, fsteps, temp], outs, show_progress="minimal")
+    btn_again.click(again, [state, last, sync, hint, show_real, fsteps, temp, dsteps], outs, show_progress="minimal")
     demo.load(start, [seed, start_seed, hint, show_real], outs)
 
 if __name__ == "__main__":
